@@ -1,31 +1,31 @@
 import streamlit as st
 import pandas as pd
+import sqlite3
 
-# Set the page title and layout
-st.set_page_config(page_title="Library Dashboard", page_icon="📚")
-st.title("📚 City Library Dashboard")
-st.write("Welcome to the library administration portal.")
+st.set_page_config(page_title="Library AI Dashboard", page_icon="📚")
+st.title("📚 City Library AI Dashboard")
+st.write("This data was processed by the AI Engine.")
 
-# Load and merge data (just like we did in the script)
-df_books = pd.read_csv("books.csv")
-df_loans = pd.read_csv("loans.csv")
-df_merged = pd.merge(df_loans, df_books, on="book_id", how="inner")
+# Connect to DB
+conn = sqlite3.connect("library.db")
 
-# Create an interactive checkbox in the sidebar
-st.sidebar.header("Filters")
-show_overdue = st.sidebar.checkbox("Show only overdue books (>14 days)")
+try:
+    # Read the new AI table we just created
+    df_ai = pd.read_sql("SELECT * FROM real_ai_analysis", conn)
+    
+    st.sidebar.header("Filters")
+    show_high_confidence = st.sidebar.checkbox("Show only High Confidence (>80%)")
+    
+    if show_high_confidence:
+        display_df = df_ai[df_ai["ai_confidence"] > 0.80]
+        st.warning(f"Filtering to {len(display_df)} high-confidence results.")
+    else:
+        display_df = df_ai
+        st.info("Showing all AI analyzed books.")
+        
+    st.dataframe(display_df, width="stretch", hide_index=True)
 
-# Apply the filter based on the checkbox
-if show_overdue:
-    display_df = df_merged[df_merged["days_late"] > 14]
-    st.warning(f"Showing {len(display_df)} overdue books!")
-else:
-    display_df = df_merged
-    st.info("Showing all current loans.")
+except Exception as e:
+    st.error("No data found. Please run real_ai_pipeline.py first.")
 
-# Display the data as an interactive, sortable table in the browser
-st.dataframe(
-    display_df[["loan_id", "member_name", "title", "days_late"]],
-    width='stretch',
-    hide_index=True
-)
+conn.close()
