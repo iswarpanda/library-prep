@@ -1,0 +1,5 @@
+loan_id,book_id,member_name,days_late
+1,101,Alice,0
+2,102,Bob,15
+3,103,Charlie,3
+4,101,David,22
