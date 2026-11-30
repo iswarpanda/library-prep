@@ -69,13 +69,12 @@ class DatabaseManager:
                     password TEXT NOT NULL
                 )
             """)
-            # Create a default admin user
             try:
                 cursor.execute("INSERT INTO users (username, password) VALUES (?, ?)", ("admin", "library123"))
                 conn.commit()
                 print("✅ Default admin user created.")
             except sqlite3.IntegrityError:
-                pass # User already exists
+                pass
 
     def verify_login(self, username, password):
         """Checks if the username and password match the database."""
@@ -84,3 +83,27 @@ class DatabaseManager:
             cursor.execute("SELECT * FROM users WHERE username=? AND password=?", (username, password))
             user = cursor.fetchone()
             return user is not None
+
+    def create_sync_logs_table(self):
+        """Creates a table to track API sync attempts."""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sync_logs (
+                    sync_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    status TEXT NOT NULL,
+                    message TEXT,
+                    sync_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            conn.commit()
+
+    def log_sync_result(self, status, message):
+        """Saves the result of an API call."""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO sync_logs (status, message) VALUES (?, ?)",
+                (status, message)
+            )
+            conn.commit()

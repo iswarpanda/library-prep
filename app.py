@@ -6,20 +6,21 @@ from database_manager import DatabaseManager
 st.set_page_config(page_title="Library Dashboard", page_icon="📚")
 st.title("📚 City Library Dashboard")
 
+# Instantiate the Database Manager
 db = DatabaseManager()
-db.create_users_table() # Ensure the users table exists
 
-# --- SESSION STATE LOGIC ---
-# If 'logged_in' is not in the session, default it to False
+# Ensure all tables exist
+db.create_users_table() 
+db.create_sync_logs_table()
+
+# --- SESSION STATE & LOGIN LOGIC ---
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 
-# --- LOGIN SCREEN ---
 if not st.session_state.logged_in:
     st.subheader("🔒 Librarian Login")
     st.write("Please log in to access the dashboard.")
     
-    # Use st.form so the page doesn't reload on every keystroke
     with st.form("login_form"):
         username = st.text_input("Username")
         password = st.text_input("Password", type="password")
@@ -29,7 +30,7 @@ if not st.session_state.logged_in:
             if db.verify_login(username, password):
                 st.session_state.logged_in = True
                 st.session_state.username = username
-                st.rerun() # Rerun the app to show the dashboard
+                st.rerun()
             else:
                 st.error("Invalid username or password. (Try admin / library123)")
                 
@@ -41,8 +42,15 @@ if st.sidebar.button("Logout"):
     st.session_state.logged_in = False
     st.rerun()
 
-tab1, tab2, tab3 = st.tabs(["📖 AI Book Analysis", "✍️ Author Scorecard", "📁 Upload Files"])
+# Create the 4 tabs
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📖 AI Book Analysis", 
+    "✍️ Author Scorecard", 
+    "📁 Upload Files", 
+    "🔄 API Sync Logs"
+])
 
+# --- TAB 1: AI Book Analysis ---
 with tab1:
     try:
         conn = db.get_connection()
@@ -63,6 +71,7 @@ with tab1:
     except Exception:
         st.error("No data found. Please run run_pipeline_oop.py first.")
 
+# --- TAB 2: Author Scorecard ---
 with tab2:
     st.subheader("Author Performance")
     try:
@@ -71,6 +80,7 @@ with tab2:
     except Exception:
         st.error("Could not load scorecard. Make sure you ran the pipeline.")
 
+# --- TAB 3: File Upload & Logging ---
 with tab3:
     st.subheader("Upload Publisher Catalogs")
     st.write(f"Uploading as user: **{st.session_state.username}**")
@@ -115,3 +125,16 @@ with tab3:
         st.dataframe(df_uploads, width="stretch", hide_index=True)
     except Exception:
         st.info("No files uploaded yet.")
+
+# --- TAB 4: API Sync Logs ---
+with tab4:
+    st.subheader("ERP Sync History")
+    st.write("Tracks all attempts to push data to the external ERP system.")
+    
+    try:
+        conn = db.get_connection()
+        df_logs = pd.read_sql("SELECT * FROM sync_logs ORDER BY sync_time DESC", conn)
+        conn.close()
+        st.dataframe(df_logs, width="stretch", hide_index=True)
+    except Exception:
+        st.info("No sync logs found. Run erp_sync.py first.")
