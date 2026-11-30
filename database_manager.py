@@ -13,7 +13,6 @@ class DatabaseManager:
     def create_tables(self):
         with self.get_connection() as conn:
             cursor = conn.cursor()
-            # Added 'description' to the books table this time!
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS books (
                     book_id INTEGER PRIMARY KEY,
@@ -58,3 +57,30 @@ class DatabaseManager:
         """
         with self.get_connection() as conn:
             return pd.read_sql(query, conn)
+
+    def create_users_table(self):
+        """Creates a users table for login."""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT UNIQUE NOT NULL,
+                    password TEXT NOT NULL
+                )
+            """)
+            # Create a default admin user
+            try:
+                cursor.execute("INSERT INTO users (username, password) VALUES (?, ?)", ("admin", "library123"))
+                conn.commit()
+                print("✅ Default admin user created.")
+            except sqlite3.IntegrityError:
+                pass # User already exists
+
+    def verify_login(self, username, password):
+        """Checks if the username and password match the database."""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM users WHERE username=? AND password=?", (username, password))
+            user = cursor.fetchone()
+            return user is not None
