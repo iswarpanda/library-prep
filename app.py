@@ -1,12 +1,14 @@
 import streamlit as st
 import pandas as pd
 import sqlite3
+import os
+import shutil # Used for saving files
 
 st.set_page_config(page_title="Library Dashboard", page_icon="📚")
 st.title("📚 City Library Dashboard")
 
-# Create two tabs in the UI
-tab1, tab2 = st.tabs(["📖 AI Book Analysis", "✍️ Author Scorecard"])
+# Create three tabs in the UI
+tab1, tab2, tab3 = st.tabs(["📖 AI Book Analysis", "✍️ Author Scorecard", "📁 Upload Files"])
 
 conn = sqlite3.connect("library.db")
 
@@ -49,5 +51,39 @@ with tab2:
         st.dataframe(df_scorecard, width="stretch", hide_index=True)
     except Exception:
         st.error("Could not load scorecard. Make sure you ran db_relational.py and the AI pipeline.")
+
+# --- TAB 3: File Upload & Logging ---
+with tab3:
+    st.subheader("Upload Publisher Catalogs")
+    st.write("Upload a PDF or Excel file. The system will save the file and log it in the database.")
+    
+    uploaded_file = st.file_uploader("Choose a file", type=["pdf", "xlsx", "csv"])
+    
+    if uploaded_file is not None:
+        # 1. Define the save path
+        save_path = os.path.join("uploads", uploaded_file.name)
+        
+        # 2. Save the file to the local 'uploads' folder
+        with open(save_path, "wb") as f:
+            f.write(uploaded_file.getbuffer())
+            
+        # 3. Log it in the SQL Database
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO file_uploads (filename, file_path) VALUES (?, ?)",
+            (uploaded_file.name, save_path)
+        )
+        conn.commit()
+        
+        st.success(f"File '{uploaded_file.name}' successfully uploaded and saved to '{save_path}'!")
+        
+    st.divider()
+    st.write("### Upload History (from SQL Database)")
+    
+    try:
+        df_uploads = pd.read_sql("SELECT * FROM file_uploads ORDER BY upload_time DESC", conn)
+        st.dataframe(df_uploads, width="stretch", hide_index=True)
+    except Exception:
+        st.info("No files uploaded yet.")
 
 conn.close()
