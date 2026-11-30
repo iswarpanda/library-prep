@@ -2,14 +2,14 @@ import streamlit as st
 import pandas as pd
 import os
 from database_manager import DatabaseManager
+from ai_processor import AIProcessor
 
 st.set_page_config(page_title="Library Dashboard", page_icon="📚")
 st.title("📚 City Library Dashboard")
 
-# Instantiate the Database Manager
 db = DatabaseManager()
+ai = AIProcessor()
 
-# Ensure all tables exist
 db.create_users_table() 
 db.create_sync_logs_table()
 
@@ -34,15 +34,37 @@ if not st.session_state.logged_in:
             else:
                 st.error("Invalid username or password. (Try admin / library123)")
                 
-    st.stop() # Stops the rest of the page from loading if not logged in
+    st.stop() 
 
-# --- DASHBOARD (Only shows if logged in) ---
+# --- DASHBOARD ---
 st.sidebar.success(f"Logged in as: {st.session_state.username}")
 if st.sidebar.button("Logout"):
     st.session_state.logged_in = False
     st.rerun()
 
-# Create the 4 tabs
+# 🚨 NEW: Button to generate data on the cloud
+st.sidebar.divider()
+st.sidebar.header("Admin Tools")
+if st.sidebar.button("⚙️ Generate Data"):
+    with st.spinner("Running AI Pipeline..."):
+        # We recreate the pipeline logic here
+        db.create_tables()
+        df_books = db.load_books_for_ai()
+        results = []
+        for index, row in df_books.iterrows():
+            analysis = ai.analyze_book(row["description"])
+            results.append({
+                "book_id": int(row["book_id"]),
+                "title": row["title"],
+                "ai_genre": analysis.get("genre", "Unknown"),
+                "ai_sentiment": analysis.get("sentiment", "Unknown"),
+                "ai_confidence": float(analysis.get("confidence", 0.0))
+            })
+        df_results = pd.DataFrame(results)
+        db.save_ai_results(df_results)
+        st.sidebar.success("Data generated!")
+        st.rerun() # Refresh the page to show the new data
+
 tab1, tab2, tab3, tab4 = st.tabs([
     "📖 AI Book Analysis", 
     "✍️ Author Scorecard", 
@@ -50,37 +72,40 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "🔄 API Sync Logs"
 ])
 
-# --- TAB 1: AI Book Analysis ---
 with tab1:
     try:
         conn = db.get_connection()
         df_ai = pd.read_sql("SELECT * FROM real_ai_analysis", conn)
         conn.close()
         
-        st.sidebar.header("Filters")
-        show_high_confidence = st.sidebar.checkbox("Show only High Confidence (>80%)")
-        
-        if show_high_confidence:
-            display_df = df_ai[df_ai["ai_confidence"] > 0.80]
-            st.warning(f"Filtering to {len(display_df)} high-confidence results.")
+        if df_ai.empty:
+            st.warning("Database is empty. Click 'Generate Data' in the sidebar.")
         else:
-            display_df = df_ai
-            st.info("Showing all AI analyzed books.")
+            st.sidebar.header("Filters")
+            show_high_confidence = st.sidebar.checkbox("Show only High Confidence (>80%)")
             
-        st.dataframe(display_df, width="stretch", hide_index=True)
+            if show_high_confidence:
+                display_df = df_ai[df_ai["ai_confidence"] > 0.80]
+                st.warning(f"Filtering to {len(display_df)} high-confidence results.")
+            else:
+                display_df = df_ai
+                st.info("Showing all AI analyzed books.")
+                
+            st.dataframe(display_df, width="stretch", hide_index=True)
     except Exception:
-        st.error("No data found. Please run run_pipeline_oop.py first.")
+        st.warning("Database is empty. Click 'Generate Data' in the sidebar.")
 
-# --- TAB 2: Author Scorecard ---
 with tab2:
     st.subheader("Author Performance")
     try:
         df_scorecard = db.get_author_scorecard()
-        st.dataframe(df_scorecard, width="stretch", hide_index=True)
+        if df_scorecard.empty:
+            st.info("No data available. Generate data first.")
+        else:
+            st.dataframe(df_scorecard, width="stretch", hide_index=True)
     except Exception:
-        st.error("Could not load scorecard. Make sure you ran the pipeline.")
+        st.info("No data available. Generate data first.")
 
-# --- TAB 3: File Upload & Logging ---
 with tab3:
     st.subheader("Upload Publisher Catalogs")
     st.write(f"Uploading as user: **{st.session_state.username}**")
@@ -126,15 +151,12 @@ with tab3:
     except Exception:
         st.info("No files uploaded yet.")
 
-# --- TAB 4: API Sync Logs ---
 with tab4:
     st.subheader("ERP Sync History")
-    st.write("Tracks all attempts to push data to the external ERP system.")
-    
     try:
         conn = db.get_connection()
         df_logs = pd.read_sql("SELECT * FROM sync_logs ORDER BY sync_time DESC", conn)
         conn.close()
         st.dataframe(df_logs, width="stretch", hide_index=True)
     except Exception:
-        st.info("No sync logs found. Run erp_sync.py first.")
+        st.info("No sync logs found.")
